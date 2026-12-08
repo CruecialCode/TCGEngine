@@ -17,6 +17,12 @@
 
   // Personal deck stats (Feature B): remember who created each seat so the match can attribute W/L.
   if (session_status() === PHP_SESSION_NONE) { @session_start(); }
+  if (empty($_SESSION['userid']) && !empty($_COOKIE['rememberMeToken'])) {
+    require_once __DIR__ . '/../../Database/ConnectionManager.php';
+    require_once __DIR__ . '/../../Assets/patreon-php-master/src/PatreonLibraries.php';
+    require_once __DIR__ . '/../../Database/functions.inc.php';
+    loginFromCookie();
+  }
   $joiningUserId = isset($_SESSION['userid']) ? (int)$_SESSION['userid'] : null;
   // The seat key the client already holds for a room it has been in (localStorage
   // `tcg:lobbyAuth:<lobbyID>`, 24h). Presenting it is how a GUEST proves which seat is theirs —

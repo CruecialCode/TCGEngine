@@ -5405,15 +5405,19 @@ function GenerateMacroCode() {
         }
       }
 
-      foreach ($modifierMacrosByName as $macroName => $macroMeta) {
+      foreach ($macrosByName as $macroName => $macroMeta) {
         if (isset($abilitiesByMacro[$macroName])) continue;
 
+        $varName = "\$" . lcfirst(str_replace("-", "", ucwords($macroName, "-"))) . "Abilities";
+        $prereqVarName = "\$" . lcfirst(str_replace("-", "", ucwords($macroName, "-"))) . "Prereqs";
         $functionName = "Card" . str_replace(" ", "", ucwords(str_replace("-", " ", $macroName))) . "Count";
-        $varName = "\$" . $functionName . "Data";
+        $countVarName = "\$" . $functionName . "Data";
         $namesVarName = "\$" . $functionName . "NamesData";
         $namesFunction = $functionName . "Names";
 
-        fwrite($handler, $varName . " = [];\r\n\r\n");
+        fwrite($handler, $varName . " = [];\r\n");
+        fwrite($handler, $prereqVarName . " = [];\r\n");
+        fwrite($handler, $countVarName . " = [];\r\n\r\n");
         fwrite($handler, "function " . $functionName . "(\$cardId) {\r\n");
         fwrite($handler, "  global \$" . $functionName . "Data;\r\n");
         fwrite($handler, "  return isset(\$" . $functionName . "Data[\$cardId]) ? \$" . $functionName . "Data[\$cardId] : 0;\r\n");
@@ -5461,20 +5465,26 @@ function GenerateMacroCode() {
       fwrite($handler, "// No custom macro implementations found in database\r\n");
       fwrite($handler, "// This file will be populated as abilities are added through CardEditor\r\n\r\n");
 
-      foreach ($modifierMacrosByName as $macroName => $macroMeta) {
+      foreach ($macrosByName as $macroName => $macroMeta) {
         $varName = lcfirst(str_replace("-", "", ucwords($macroName, "-"))) . "Abilities";
         $prereqVarName = lcfirst(str_replace("-", "", ucwords($macroName, "-"))) . "Prereqs";
         $functionName = "Card" . str_replace(" ", "", ucwords(str_replace("-", " ", $macroName))) . "Count";
-        $evaluateFunction = "Evaluate" . str_replace(" ", "", ucwords(str_replace("-", " ", $macroName)));
-        $signatureParams = ['$abilityCardID', '$player'];
-        foreach (($macroMeta['params'] ?? []) as $param) {
-          $signatureParams[] = '$' . $param;
-        }
+        $namesFunction = $functionName . "Names";
 
         fwrite($handler, "\$" . $varName . " = [];\r\n");
         fwrite($handler, "\$" . $prereqVarName . " = [];\r\n");
         fwrite($handler, "function " . $functionName . "(\$cardId) { return 0; }\r\n");
-        fwrite($handler, "function " . $evaluateFunction . "(" . implode(", ", $signatureParams) . ") { return 0; }\r\n\r\n");
+        fwrite($handler, "function " . $namesFunction . "(\$cardId, \$abilityIndex = null) { return \$abilityIndex === null ? [] : \"\"; }\r\n");
+
+        if (($macroMeta['macroType'] ?? '') === 'ValueModifier') {
+          $evaluateFunction = "Evaluate" . str_replace(" ", "", ucwords(str_replace("-", " ", $macroName)));
+          $signatureParams = ['$abilityCardID', '$player'];
+          foreach (($macroMeta['params'] ?? []) as $param) {
+            $signatureParams[] = '$' . $param;
+          }
+          fwrite($handler, "function " . $evaluateFunction . "(" . implode(", ", $signatureParams) . ") { return 0; }\r\n");
+        }
+        fwrite($handler, "\r\n");
       }
     }
 
