@@ -14,8 +14,15 @@ require_once __DIR__ . '/_common.php';
 
 ZendoHandlePreflight();
 
-$input = ZendoReadRequestInput();
-$action = strtolower(trim(strval($input['action'] ?? 'session')));
+$action = strtolower(trim(strval($_GET['action'] ?? $_POST['action'] ?? '')));
+$isPost = strtoupper(strval($_SERVER['REQUEST_METHOD'] ?? '')) === 'POST';
+$input = ZendoReadRequestInput(!$isPost);
+if ($action === '') {
+    $action = strtolower(trim(strval($input['action'] ?? 'session')));
+}
+if ($action !== 'session') {
+    ZendoRequirePost();
+}
 
 switch ($action) {
     case 'signup': {

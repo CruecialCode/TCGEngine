@@ -22,6 +22,23 @@
     require_once __DIR__ . '/../../Assets/patreon-php-master/src/PatreonLibraries.php';
     require_once __DIR__ . '/../../Database/functions.inc.php';
     loginFromCookie();
+    if (!empty($_SESSION['userid'])) {
+      $banConn = GetLocalMySQLConnection();
+      if ($banConn) {
+        $banStmt = $banConn->prepare('SELECT isBanned FROM users WHERE usersId = ? LIMIT 1');
+        if ($banStmt) {
+          $uidCheck = (int)$_SESSION['userid'];
+          $banStmt->bind_param('i', $uidCheck);
+          $banStmt->execute();
+          $banRow = $banStmt->get_result()->fetch_assoc();
+          $banStmt->close();
+          if (is_array($banRow) && !empty($banRow['isBanned'])) {
+            unset($_SESSION['userid'], $_SESSION['useruid']);
+          }
+        }
+        $banConn->close();
+      }
+    }
   }
   $joiningUserId = isset($_SESSION['userid']) ? (int)$_SESSION['userid'] : null;
   // The seat key the client already holds for a room it has been in (localStorage

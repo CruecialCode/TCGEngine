@@ -14,10 +14,11 @@ require_once __DIR__ . '/../../AppCore/Azuki/CardCanonicalization.php';
 require_once __DIR__ . '/../../AzukiSim/Custom/DeckImport.php';
 
 ZendoHandlePreflight();
+ZendoRequirePost();
 
 const ZENDO_ASSET_SOURCE = 90; // Distinct ownership.assetSource tag for Zendo-synced decks
 
-$input = ZendoReadRequestInput();
+$input = ZendoReadRequestInput(false);
 $user = ZendoHydrateSession($input);
 if ($user === null || intval($user['id'] ?? 0) <= 0) {
     ZendoJsonResponse([
@@ -159,7 +160,7 @@ function ZendoNormalizeCardList($entries): array {
         $cid = trim(strval($entry['cardId'] ?? $entry['card_id'] ?? $entry['id'] ?? ''));
         $qty = intval($entry['qty'] ?? $entry['quantity'] ?? $entry['count'] ?? 1);
         if ($cid !== '' && $qty > 0) {
-            $out[] = ['cardId' => $cid, 'qty' => $qty];
+            $out[] = ['cardId' => $cid, 'qty' => min($qty, 10)];
         }
     }
     return $out;
@@ -175,7 +176,7 @@ function ZendoBuildSourceKey(string $zendoDeckId): string {
 function ZendoWriteAzukiDeckGamestate(int $deckId, string $leaderId, string $gateId, array $mainDeckIds): bool {
     $gamesRoot = __DIR__ . '/../../AzukiDeck/Games';
     $deckDir = $gamesRoot . '/' . $deckId;
-    if (!is_dir($deckDir) && !@mkdir($deckDir, 0777, true) && !is_dir($deckDir)) {
+    if (!is_dir($deckDir) && !@mkdir($deckDir, 0750, true) && !is_dir($deckDir)) {
         return false;
     }
 
@@ -233,7 +234,7 @@ function ZendoWriteAzukiDeckGamestate(int $deckId, string $leaderId, string $gat
 function ZendoAllocateDeckId(mysqli $conn): int {
     $gamesRoot = __DIR__ . '/../../AzukiDeck/Games';
     if (!is_dir($gamesRoot)) {
-        @mkdir($gamesRoot, 0777, true);
+        @mkdir($gamesRoot, 0750, true);
     }
 
     // Ensure GameIDCounter.txt is at least above MAX(assetIdentifier) in ownership for assetType = 1.
@@ -322,9 +323,13 @@ foreach (ZendoNormalizeCardList($input['main'] ?? []) as $item) {
         $canonicalGate = $resolved;
         continue;
     }
-    for ($i = 0; $i < $item['qty']; ++$i) {
+    for ($i = 0; $i < $item['qty'] && count($mainDeckIds) < 120; ++$i) {
         $mainDeckIds[] = $resolved;
     }
+}
+
+if ($canonicalGate === '' && $canonicalLeader !== '' && function_exists('AzukiInferGateForLeader')) {
+    $canonicalGate = AzukiInferGateForLeader($canonicalLeader);
 }
 
 // Validate IKZ list entries (do not add to MainDeck; AzukiSim provisions IKZ automatically).
@@ -382,9 +387,9 @@ if ($engineDeckId <= 0) {
     }
     AssignFriendlyCode(1, $engineDeckId);
     $vis = 0;
-    $vStmt = $conn->prepare('UPDATE ownership SET assetVisibility = ? WHERE assetType = 1 AND assetIdentifier = ?');
+    $vStmt = $conn->prepare('UPDATE ownership SET assetVisibility = ? WHERE assetType = 1 AND assetIdentifier = ? AND assetOwner = ?');
     if ($vStmt) {
-        $vStmt->bind_param('ii', $vis, $engineDeckId);
+        $vStmt->bind_param('iii', $vis, $engineDeckId, $userId);
         $vStmt->execute();
         $vStmt->close();
     }

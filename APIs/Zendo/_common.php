@@ -13,15 +13,36 @@ require_once __DIR__ . '/../../AccountFiles/UsernameRules.php';
 require_once __DIR__ . '/../../Assets/patreon-php-master/src/PatreonLibraries.php';
 require_once __DIR__ . '/../../Database/functions.inc.php';
 
+function ZendoOriginAllowed(string $origin): bool {
+    if ($origin === '') return false;
+    $parsed = @parse_url($origin);
+    if (!is_array($parsed)) return false;
+    $scheme = strtolower(strval($parsed['scheme'] ?? ''));
+    $host = strtolower(strval($parsed['host'] ?? ''));
+    if ($scheme === 'zendo-arena') return true;
+    if ($scheme !== 'http' && $scheme !== 'https') return false;
+    return in_array($host, ['localhost', '127.0.0.1', 'zendo.gg', 'app.zendo.gg'], true)
+        || str_ends_with($host, '.zendo.gg');
+}
+
 function ZendoSendCorsHeaders(): void {
     $origin = trim(strval($_SERVER['HTTP_ORIGIN'] ?? ''));
-    if ($origin !== '') {
+    if (ZendoOriginAllowed($origin)) {
         header('Access-Control-Allow-Origin: ' . $origin);
         header('Vary: Origin');
         header('Access-Control-Allow-Credentials: true');
     }
     header('Access-Control-Allow-Methods: GET, POST, OPTIONS');
     header('Access-Control-Allow-Headers: Content-Type, Authorization, X-Requested-With');
+}
+
+function ZendoRequirePost(): void {
+    if (strtoupper(strval($_SERVER['REQUEST_METHOD'] ?? '')) !== 'POST') {
+        ZendoJsonResponse([
+            'success' => false,
+            'message' => 'POST request required.',
+        ], 405);
+    }
 }
 
 function ZendoHandlePreflight(): void {
@@ -42,9 +63,9 @@ function ZendoJsonResponse(array $payload, int $statusCode = 200): void {
     exit;
 }
 
-function ZendoReadRequestInput(): array {
+function ZendoReadRequestInput(bool $includeGet = true): array {
     $data = [];
-    if (is_array($_GET)) {
+    if ($includeGet && is_array($_GET)) {
         foreach ($_GET as $k => $v) $data[$k] = $v;
     }
     if (is_array($_POST)) {
